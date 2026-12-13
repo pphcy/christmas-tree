@@ -79,6 +79,7 @@
     transition: opacity .5s ease, transform .5s ease;
   }
   #camWrap.on { opacity: .92; transform: translateY(0); }
+  #camWrap.hit { border-color: rgba(140,255,205,.9); box-shadow: 0 0 20px rgba(120,255,200,.5); }
   #camVideo { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
   #camTag {
     position: absolute; left: 8px; bottom: 6px; font-size: 10px; letter-spacing: .1em;
@@ -583,22 +584,79 @@ const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({
 }));
 scene.add(snow);
 
-const starCount = isMobile ? 320 : 640;
+/* 星空：密一些，并沿一条起伏的银河带加密 */
+const starCount = isMobile ? 2000 : 4600;
 const skyGeo = new THREE.BufferGeometry();
 const skyPos = new Float32Array(starCount * 3);
+const skySize = new Float32Array(starCount);
+const skyTint = new Float32Array(starCount);
+const skyPhase = new Float32Array(starCount);
+
 for (let i = 0; i < starCount; i++) {
-  const r = 55 + Math.random() * 70;
-  const th = Math.random() * Math.PI * 2;
-  const ph = Math.random() * Math.PI * 0.42;
+  let r, th, ph, near = 1, tries = 0;
+  do {
+    r = 56 + Math.random() * 98;
+    th = Math.random() * Math.PI * 2;
+    ph = Math.random() * Math.PI * 0.47;
+    const band = 0.30 + 0.17 * Math.sin(th + 0.7) + 0.05 * Math.sin(th * 2.7);
+    near = Math.exp(-Math.pow((ph - band) / 0.072, 2));
+    tries++;
+  } while (Math.random() > 0.34 + 0.66 * near && tries < 8);
+
   skyPos[i * 3] = Math.cos(th) * Math.cos(ph) * r;
-  skyPos[i * 3 + 1] = Math.sin(ph) * r * 0.75 + 4;
+  skyPos[i * 3 + 1] = Math.sin(ph) * r * 0.78 + 6;
   skyPos[i * 3 + 2] = Math.sin(th) * Math.cos(ph) * r;
+
+  const k = Math.random();
+  skySize[i] = k > 0.955 ? 2.0 + Math.random() * 1.3
+             : k > 0.74 ? 0.95 + Math.random() * 0.6
+             : 0.42 + Math.random() * 0.45;
+  skyTint[i] = Math.random() < 0.22 ? 1 : Math.random() * 0.2;
+  skyPhase[i] = Math.random() * 6.283;
 }
 skyGeo.setAttribute('position', new THREE.BufferAttribute(skyPos, 3));
-const sky = new THREE.Points(skyGeo, new THREE.PointsMaterial({
-  map: DOT, color: 0xbcdcff, size: 0.55, transparent: true, opacity: 0.7,
-  depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true
-}));
+skyGeo.setAttribute('aSize', new THREE.BufferAttribute(skySize, 1));
+skyGeo.setAttribute('aTint', new THREE.BufferAttribute(skyTint, 1));
+skyGeo.setAttribute('aPhase', new THREE.BufferAttribute(skyPhase, 1));
+
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: { value: 0 },
+    uScale: { value: innerHeight * dpr * 0.52 },
+    uMap: { value: DOT }
+  },
+  vertexShader: `
+    attribute float aSize;
+    attribute float aTint;
+    attribute float aPhase;
+    uniform float uTime, uScale;
+    varying float vA;
+    varying float vTint;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      float tw = 0.5 + 0.5 * sin(uTime * 1.6 + aPhase);
+      tw = 0.3 + 0.7 * pow(max(tw, 0.0), 1.4);
+      vA = 0.42 + 0.58 * tw;
+      vTint = aTint;
+      gl_PointSize = clamp(aSize * uScale * (0.72 + 0.55 * tw) / max(-mv.z, 8.0), 1.0, 7.0);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `
+    uniform sampler2D uMap;
+    varying float vA;
+    varying float vTint;
+    void main() {
+      vec4 tex = texture2D(uMap, gl_PointCoord);
+      vec3 cool = vec3(0.78, 0.88, 1.0);
+      vec3 warm = vec3(1.0, 0.94, 0.82);
+      vec3 col = mix(cool, warm, vTint * 0.8);
+      float a = tex.a * vA;
+      gl_FragColor = vec4(col * a, a);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+});
+const sky = new THREE.Points(skyGeo, skyMat);
+sky.frustumCulled = false;
 scene.add(sky);
 
 /* ---------------- 极光背景（往下压，包住树的上半部） ---------------- */
@@ -736,11 +794,16 @@ let handLandmarker = null;
 let handStream = null;
 let gestureOn = false;
 let lastVideoTime = -1;
-let gName = 'none', gStable = 'none', gStableCount = 0;
 let scatter = 0, scatterTarget = 0;
 let manualBurst = 0;
-let pinchLatch = false;
 let tOffset = 0;
+
+/* 手势状态机：多帧投票 + 只在切换时触发，避免抖动漏触发 */
+const G_LABEL = { open: '张开手掌 · 星云散开', fist: '握拳 · 重新聚成树', pinch: '捏合 · 点亮树顶星' };
+const gHist = [];
+let gApplied = 'none';
+let gLastHandAt = 0;
+let statusUntil = 0;
 
 function setStatus(txt) { camStatus.textContent = txt; }
 
@@ -749,62 +812,83 @@ function jumpIntro() {
   if (raw < 9.2) tOffset += (9.2 - raw);
 }
 
-function applyGesture(name) {
-  if (name === 'open') {
-    jumpIntro();
-    scatterTarget = 1;
-    setStatus('张开手掌 · 星云散开');
-  } else if (name === 'fist') {
-    jumpIntro();
-    scatterTarget = 0;
-    setStatus('握拳 · 重新聚成树');
-  } else if (name === 'pinch') {
-    if (!pinchLatch) {
-      pinchLatch = true;
-      jumpIntro();
-      zoomPulse = 1;
-      manualBurst = 1.15;
-    }
-    setStatus('捏合 · 点亮树顶星');
-  }
-  if (name !== 'pinch') pinchLatch = false;
+function flashCam() {
+  camWrap.classList.add('hit');
+  setTimeout(() => camWrap.classList.remove('hit'), 420);
 }
 
+function applyGesture(name) {
+  jumpIntro();
+  if (name === 'open') scatterTarget = 1;
+  else if (name === 'fist') scatterTarget = 0;
+  else if (name === 'pinch') { zoomPulse = 1; manualBurst = 1.15; }
+  setStatus(G_LABEL[name]);
+  statusUntil = performance.now() + 2200;
+  flashCam();
+}
+
+/* 用 worldLandmarks（单位米，与远近无关）算手指张开程度 */
 function classify(lm) {
   const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
-  const palm = Math.max(1e-4, d(lm[0], lm[9]));
+  const palm = Math.max(1e-5, Math.max(d(lm[0], lm[9]), d(lm[5], lm[17]) * 0.92));
   const tips = [8, 12, 16, 20];
-  let sum = 0;
-  for (const i of tips) sum += d(lm[i], lm[0]) / palm;
-  const openRatio = sum / tips.length;
-  const pinchD = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / palm;
+  const pips = [6, 10, 14, 18];
+  let ext = 0;
+  for (let k = 0; k < 4; k++) {
+    const t = tips[k], pp = pips[k];
+    const reach = d(lm[t], lm[0]) / palm;
+    const straight = d(lm[t], lm[0]) > d(lm[pp], lm[0]) * 1.22;
+    if (reach > (k === 3 ? 1.55 : 1.70) && straight) ext++;
+  }
+  const span = d(lm[4], lm[20]) / palm;
+  const pinch = d(lm[4], lm[8]) / palm;
+  const indexReach = d(lm[8], lm[0]) / palm;
 
-  if (pinchD < 0.55 && openRatio > 1.5) return 'pinch';
-  if (openRatio > 2.05) return 'open';
-  if (openRatio < 1.62) return 'fist';
+  if (pinch < 0.44 && indexReach > 1.55) return 'pinch';
+  if (ext >= 3 && span > 1.95) return 'open';
+  if (ext >= 4) return 'open';
+  if (ext <= 1 && indexReach < 1.55) return 'fist';
   return 'none';
+}
+
+function feedGesture(name) {
+  gHist.push(name);
+  if (gHist.length > 5) gHist.shift();
+  if (name !== 'none') gLastHandAt = performance.now();
+
+  const cnt = {};
+  for (const n of gHist) cnt[n] = (cnt[n] || 0) + 1;
+  let best = 'none', bestN = 0;
+  for (const k in cnt) if (cnt[k] > bestN) { bestN = cnt[k]; best = k; }
+
+  if (best !== 'none' && bestN >= 3 && best !== gApplied) {
+    gApplied = best;
+    applyGesture(best);
+  } else if (best === 'none' && (cnt.none || 0) >= 4) {
+    gApplied = 'none';
+  }
 }
 
 function pollHand(nowMs) {
   if (!handLandmarker || camVideo.readyState < 2) return;
   if (camVideo.currentTime === lastVideoTime) return;
   lastVideoTime = camVideo.currentTime;
+
   let res;
   try { res = handLandmarker.detectForVideo(camVideo, nowMs); } catch (err) { return; }
-  const lm = res && res.landmarks && res.landmarks[0];
+  const lm = res && ((res.worldLandmarks && res.worldLandmarks[0]) || (res.landmarks && res.landmarks[0]));
+
   if (!lm) {
-    gName = 'none'; gStable = 'none'; gStableCount = 0;
-    setStatus('把手放进画面里');
+    feedGesture('none');
+    if (nowMs - gLastHandAt > 900 && nowMs > statusUntil) {
+      setStatus('把手放进画面 · 距离 30~60cm');
+    }
     return;
   }
-  gName = classify(lm);
-  if (gName === gStable) {
-    gStableCount++;
-  } else {
-    gStable = gName;
-    gStableCount = 1;
-  }
-  if (gStableCount >= 2 && gName !== 'none') applyGesture(gName);
+
+  const name = classify(lm);
+  feedGesture(name);
+  if (name === 'none' && nowMs > statusUntil) setStatus('识别中 · 整只手入框，五指张开试试');
 }
 
 async function createLandmarker(vision, delegate) {
@@ -818,9 +902,9 @@ async function createLandmarker(vision, delegate) {
     },
     runningMode: 'VIDEO',
     numHands: 1,
-    minHandDetectionConfidence: 0.5,
-    minTrackingConfidence: 0.5,
-    minHandPresenceConfidence: 0.5
+    minHandDetectionConfidence: 0.32,
+    minTrackingConfidence: 0.32,
+    minHandPresenceConfidence: 0.32
   });
 }
 
@@ -849,6 +933,7 @@ async function startGestures() {
     camBtn.disabled = false;
     camBtn.textContent = '关闭手势控制';
     setStatus('张开手掌 · 握拳 · 捏合');
+    statusUntil = performance.now() + 2600;
     jumpIntro();
   } catch (err) {
     console.warn(err);
@@ -903,6 +988,7 @@ function animate() {
     m.uniforms.uFade.value = 1;
     m.uniforms.uScatter.value = scatter;
   });
+  skyMat.uniforms.uTime.value = t;
   spiralMat.uniforms.uTime.value = t;
   spiralMat.uniforms.uProgress.value = spiralP;
   spiralMat.uniforms.uMix.value = 1;
@@ -998,6 +1084,7 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
   composer.setSize(innerWidth, innerHeight);
+  skyMat.uniforms.uScale.value = innerHeight * dpr * 0.52;
   sizeAurora();
 });
 </script>
