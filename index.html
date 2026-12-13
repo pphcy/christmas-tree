@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
 <title>Merry Christmas · 极光粒子圣诞树</title>
-<meta name="description" content="纯代码绘制的极光夜空粒子圣诞树 · Three.js" />
+<meta name="description" content="纯代码绘制的极光夜空粒子圣诞树 · Three.js · 手势控制" />
 <meta name="theme-color" content="#03060d" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -15,11 +15,15 @@
 
   #aurora {
     position: fixed; inset: 0; width: 100%; height: 100%; z-index: 2;
-    filter: blur(28px) saturate(1.45); opacity: .8; mix-blend-mode: screen;
+    filter: blur(19px) saturate(1.55); opacity: .70; mix-blend-mode: screen;
+    -webkit-mask-image: radial-gradient(120% 96% at 50% 24%, #000 30%, rgba(0,0,0,.58) 62%, transparent 96%);
+    mask-image: radial-gradient(120% 96% at 50% 24%, #000 30%, rgba(0,0,0,.58) 62%, transparent 96%);
+    pointer-events: none;
   }
   #auroraReflect {
     position: fixed; left: 0; right: 0; bottom: 0; width: 100%; height: 34vh; z-index: 2;
-    transform: scaleY(-1); filter: blur(22px) saturate(1.2); opacity: .30; mix-blend-mode: screen;
+    transform: scaleY(-1); filter: blur(20px) saturate(1.25); opacity: .34; mix-blend-mode: screen;
+    pointer-events: none;
     -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.95), transparent 82%);
     mask-image: linear-gradient(180deg, rgba(0,0,0,.95), transparent 82%);
   }
@@ -32,7 +36,7 @@
   #code {
     position: fixed; top: 7vh; left: 2.6vw; max-width: 33vw;
     font: 10px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: rgba(158,204,255,.16); white-space: pre; pointer-events: none;
+    color: rgba(158,204,255,.15); white-space: pre; pointer-events: none;
     -webkit-mask-image: linear-gradient(180deg, rgba(0,0,0,.1), #000 16%, #000 68%, transparent);
     mask-image: linear-gradient(180deg, rgba(0,0,0,.1), #000 16%, #000 68%, transparent);
   }
@@ -45,13 +49,49 @@
     text-shadow: 0 0 14px rgba(175,218,255,.7), 0 0 44px rgba(90,150,255,.45), 0 0 96px rgba(60,110,220,.35);
   }
   #hint {
-    position: fixed; right: 18px; bottom: 16px; font-size: 12px; letter-spacing: .08em;
+    position: fixed; left: 18px; bottom: 16px; font-size: 12px; letter-spacing: .08em;
     color: rgba(190,215,255,.45); opacity: 0; transition: opacity 1.2s ease; pointer-events: none;
   }
+
+  #camBtn {
+    position: fixed; top: 16px; right: 16px; z-index: 8;
+    padding: 10px 16px; border-radius: 999px; cursor: pointer;
+    border: 1px solid rgba(150,205,255,.26);
+    background: rgba(10,22,40,.42); color: #d6e8ff;
+    font: 12px/1 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    transition: background .3s ease, border-color .3s ease, transform .2s ease;
+  }
+  #camBtn:hover { background: rgba(28,58,102,.6); border-color: rgba(150,205,255,.6); }
+  #camBtn:active { transform: scale(.97); }
+  #camBtn.on { border-color: rgba(140,235,205,.55); color: #d6fff2; }
+  #camStatus {
+    position: fixed; top: 54px; right: 18px; z-index: 8; text-align: right;
+    font-size: 11px; letter-spacing: .05em; color: rgba(170,210,255,.55);
+    opacity: 0; transition: opacity .5s ease; pointer-events: none;
+  }
+  #camStatus.on { opacity: 1; }
+  #camWrap {
+    position: fixed; right: 16px; bottom: 16px; z-index: 8;
+    width: 142px; aspect-ratio: 4 / 3; border-radius: 12px; overflow: hidden;
+    border: 1px solid rgba(150,205,255,.24); background: rgba(6,12,22,.55);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity .5s ease, transform .5s ease;
+  }
+  #camWrap.on { opacity: .92; transform: translateY(0); }
+  #camVideo { display: block; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+  #camTag {
+    position: absolute; left: 8px; bottom: 6px; font-size: 10px; letter-spacing: .1em;
+    color: rgba(190,225,255,.7);
+  }
+
   @media (max-width: 760px) {
     #code { display: none; }
     #hint { display: none; }
     #greet { bottom: 5vh; font-size: clamp(26px, 9vw, 44px); }
+    #camBtn { top: 12px; right: 12px; padding: 8px 12px; font-size: 11px; }
+    #camStatus { top: 46px; right: 12px; }
+    #camWrap { width: 104px; right: 12px; bottom: 12px; }
   }
 </style>
 </head>
@@ -66,7 +106,13 @@
 <div class="vignette"></div>
 <div id="code" style="z-index:4"></div>
 <div id="greet" style="z-index:4">Merry Christmas</div>
-<div id="hint" style="z-index:4">拖拽旋转 · 滚轮缩放</div>
+<div id="hint" style="z-index:4">拖拽旋转 · 滚轮缩放 · 右上角开手势</div>
+<button id="camBtn" type="button">开启手势控制</button>
+<div id="camStatus"></div>
+<div id="camWrap">
+  <video id="camVideo" playsinline muted autoplay></video>
+  <div id="camTag">HAND</div>
+</div>
 
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/" } }
@@ -94,7 +140,7 @@ camera.lookAt(0, 5.7, 0);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), isMobile ? 0.30 : 0.42, 0.45, 0.42);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), isMobile ? 0.30 : 0.42, 0.46, 0.47);
 composer.addPass(bloom);
 
 const tree = new THREE.Group();
@@ -248,20 +294,21 @@ function ballTexture(color) {
   return t;
 }
 
-/* ---------------- 树体：粒子光环 ---------------- */
+/* ---------------- 树体：粒子光环（环更密、间隙更窄） ---------------- */
 const TURNS = 9;
-const LEVELS = 20;
+const LEVELS = 36;          // 环数：20 → 36，环间距 0.54 → 0.29
 const R = 3.8;
 const H = 10.2;
+const RING_THICK = 0.175;   // 单环厚度（越厚环间空隙越小）
 
-const basePerLevel = isMobile ? 1500 : 3400;
+const basePerLevel = isMobile ? 1900 : 4000;
 const levelU = [];
 const levelCount = [];
 let total = 0;
 for (let l = 0; l < LEVELS; l++) {
   const u = l / (LEVELS - 1);
   const r = R * Math.pow(1 - u, 1.02);
-  const c = Math.max(isMobile ? 90 : 150, Math.round(basePerLevel * Math.max(0.10, r / R)));
+  const c = Math.max(isMobile ? 80 : 130, Math.round(basePerLevel * Math.max(0.05, r / R)));
   levelU.push(u);
   levelCount.push(c);
   total += c;
@@ -270,33 +317,35 @@ const COUNT = total;
 
 const flat = new Float32Array(COUNT * 3);
 const cone = new Float32Array(COUNT * 3);
+const scat = new Float32Array(COUNT * 3);
 const aU = new Float32Array(COUNT);
 const aSize = new Float32Array(COUNT);
 const aPhase = new Float32Array(COUNT);
 const aTint = new Float32Array(COUNT);
 const aDim = new Float32Array(COUNT);
+const aRnd = new Float32Array(COUNT);
 
 let idx = 0;
 for (let l = 0; l < LEVELS; l++) {
   const u = levelU[l];
   const rRing = R * Math.pow(1 - u, 1.02);
   const yRing = H * u;
-  const tilt = (Math.random() - 0.5) * 0.16;
+  const tilt = (Math.random() - 0.5) * 0.14;
 
   for (let k = 0; k < levelCount[l]; k++) {
     const a = Math.random() * Math.PI * 2;
-    const wob = Math.sin(a * 3 + u * 6.5) * 0.028;
-    const inBand = Math.random() < 0.7;
+    const wob = Math.sin(a * 3 + u * 6.5) * 0.024;
+    const inBand = Math.random() < 0.88;
 
     let r, y, dim;
     if (inBand) {
-      r = rRing + (Math.random() - 0.5) * 0.26 + wob;
-      y = yRing + Math.sin(a + tilt) * 0.05 + (Math.random() - 0.5) * 0.075;
+      r = rRing + (Math.random() - 0.5) * 0.17 + wob;
+      y = yRing + Math.sin(a + tilt) * 0.035 + (Math.random() - 0.5) * RING_THICK;
       dim = 1.0;
     } else {
-      r = rRing * (0.35 + 0.62 * Math.random());
-      y = yRing + (Math.random() - 0.5) * 0.55;
-      dim = 0.5;
+      r = rRing * (0.30 + 0.66 * Math.random());
+      y = yRing + (Math.random() - 0.5) * 0.26;
+      dim = 0.46;
     }
 
     cone[idx * 3] = Math.cos(a) * r;
@@ -309,11 +358,25 @@ for (let l = 0; l < LEVELS; l++) {
     flat[idx * 3 + 1] = 0.05 + Math.random() * 0.03;
     flat[idx * 3 + 2] = Math.sin(aF) * rF;
 
-    aU[idx] = Math.min(1, u + (Math.random() - 0.5) * 0.012);
-    aSize[idx] = (inBand ? 1.5 + Math.random() * 2.0 : 1.0 + Math.random() * 1.3) * (isMobile ? 1.3 : 1);
+    // 手势「张开手掌」时的星云：双臂旋涡盘
+    const bulge = Math.random() < 0.28;
+    const arm = Math.random() < 0.5 ? 0 : Math.PI;
+    const rr = bulge ? Math.pow(Math.random(), 0.6) * 3.4 : 2.2 + Math.pow(Math.random(), 0.62) * 9.5;
+    const th = bulge ? Math.random() * Math.PI * 2 : arm + rr * 0.62 + (Math.random() - 0.5) * 1.5;
+    const yy = (Math.random() - 0.5) * (bulge ? 2.6 : 0.5 + rr * 0.2);
+    const px = Math.cos(th) * rr;
+    const pz = Math.sin(th) * rr;
+    const ct = 0.62, st2 = 0.78;   // 盘面倾斜，避免正侧视
+    scat[idx * 3] = px;
+    scat[idx * 3 + 1] = H * 0.42 + yy * ct - pz * st2 * 0.42;
+    scat[idx * 3 + 2] = pz * ct + yy * st2;
+
+    aU[idx] = Math.min(1, u + (Math.random() - 0.5) * 0.010);
+    aSize[idx] = (inBand ? 1.30 + Math.random() * 1.55 : 0.85 + Math.random() * 1.05) * (isMobile ? 1.3 : 1);
     aPhase[idx] = Math.random() * Math.PI * 2;
-    aTint[idx] = Math.random() < 0.10 ? 1 : Math.random() * 0.2;
+    aTint[idx] = Math.random() < 0.11 ? 1 : Math.random() * 0.2;
     aDim[idx] = dim;
+    aRnd[idx] = Math.random();
     idx++;
   }
 }
@@ -321,38 +384,44 @@ for (let l = 0; l < LEVELS; l++) {
 const geo = new THREE.BufferGeometry();
 geo.setAttribute('position', new THREE.BufferAttribute(flat, 3));
 geo.setAttribute('aCone', new THREE.BufferAttribute(cone, 3));
+geo.setAttribute('aScatter', new THREE.BufferAttribute(scat, 3));
 geo.setAttribute('aU', new THREE.BufferAttribute(aU, 1));
 geo.setAttribute('aSize', new THREE.BufferAttribute(aSize, 1));
 geo.setAttribute('aPhase', new THREE.BufferAttribute(aPhase, 1));
 geo.setAttribute('aTint', new THREE.BufferAttribute(aTint, 1));
 geo.setAttribute('aDim', new THREE.BufferAttribute(aDim, 1));
+geo.setAttribute('aRnd', new THREE.BufferAttribute(aRnd, 1));
 
 const VERT = `
 attribute vec3 aCone;
+attribute vec3 aScatter;
 attribute float aU;
 attribute float aSize;
 attribute float aPhase;
 attribute float aTint;
 attribute float aDim;
-uniform float uTime, uMix, uProgress, uScale, uFlip, uMirror, uHalo, uFade;
+attribute float aRnd;
+uniform float uTime, uMix, uProgress, uScale, uFlip, uMirror, uHalo, uFade, uScatter;
 varying float vGlow;
 varying float vTint;
 void main() {
   float reveal = step(aU, uProgress);
   vec3 p = mix(position, aCone, uMix);
+  p = mix(p, aScatter, uScatter);
   p.x += sin(uTime * 0.85 + aPhase * 2.3) * 0.022;
   p.z += cos(uTime * 0.75 + aPhase * 1.7) * 0.022;
   p.y += sin(uTime * 1.1 + aPhase * 3.1) * 0.015;
   p.y *= uFlip;
+  p.xz *= 1.0 + uScatter * 0.18 * sin(uTime * 0.7 + aPhase);
   vTint = aTint;
   float tw = 0.62 + 0.38 * sin(uTime * 1.7 + aPhase * 6.2831);
-  float tip = exp(-abs(aU - uProgress) * 60.0);
-  float glow = (0.34 + 0.4 * tw + tip * 1.1) * reveal * aDim * uFade;
+  float tip = exp(-abs(aU - uProgress) * 60.0) * (1.0 - uScatter);
+  float glow = (0.235 + 0.26 * tw + tip * 0.95) * reveal * aDim * uFade * mix(1.0, 0.52 * (0.10 + 0.90 * (1.0 - smoothstep(0.34, 0.46, aRnd))), uScatter);
   if (uMirror > 0.5) glow *= clamp(1.0 + p.y * 0.16, 0.0, 1.0) * 0.34;
-  if (uHalo > 0.5) glow *= 0.2;
+  if (uHalo > 0.5) glow *= 0.16;
   vGlow = glow;
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
-  gl_PointSize = aSize * uScale * (uHalo > 0.5 ? 3.1 : 1.0) / max(-mv.z, 0.6) * (0.85 + 0.3 * tw);
+  gl_PointSize = aSize * uScale * (uHalo > 0.5 ? 3.1 : 1.0) * (1.0 + uScatter * 0.45) / max(-mv.z, 0.6) * (0.85 + 0.3 * tw);
   gl_PointSize *= reveal;
   gl_Position = projectionMatrix * mv;
 }`;
@@ -366,8 +435,8 @@ void main() {
   if (d > 1.0) discard;
   float core = pow(1.0 - d, 2.4);
   float halo = pow(1.0 - d, 0.75) * 0.30;
-  vec3 cool = vec3(0.80, 0.91, 1.0);
-  vec3 warm = vec3(1.0, 0.87, 0.63);
+  vec3 cool = vec3(0.82, 0.92, 1.0);
+  vec3 warm = vec3(1.0, 0.88, 0.65);
   vec3 col = mix(cool, warm, vTint * 0.55);
   float a = (core + halo) * vGlow;
   gl_FragColor = vec4(col * a, a);
@@ -380,7 +449,8 @@ function makeMat(mirror) {
     uniforms: {
       uTime: { value: 0 }, uMix: { value: 0 }, uProgress: { value: 0 },
       uScale: { value: pointScale }, uFlip: { value: mirror ? -0.94 : 1.0 },
-      uMirror: { value: mirror ? 1 : 0 }, uHalo: { value: 0 }, uFade: { value: 1 }
+      uMirror: { value: mirror ? 1 : 0 }, uHalo: { value: 0 }, uFade: { value: 1 },
+      uScatter: { value: 0 }
     },
     vertexShader: VERT, fragmentShader: FRAG,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
@@ -407,6 +477,7 @@ const sSize = new Float32Array(SPIRAL_N);
 const sPhase = new Float32Array(SPIRAL_N);
 const sTint = new Float32Array(SPIRAL_N);
 const sDim = new Float32Array(SPIRAL_N);
+const sRnd = new Float32Array(SPIRAL_N);
 for (let si = 0; si < SPIRAL_N; si++) {
   const u = si / (SPIRAL_N - 1);
   const a = u * 4 * Math.PI * 2;
@@ -419,15 +490,18 @@ for (let si = 0; si < SPIRAL_N; si++) {
   sPhase[si] = Math.random() * Math.PI * 2;
   sTint[si] = Math.random() * 0.18;
   sDim[si] = 1;
+  sRnd[si] = Math.random();
 }
 const spiralGeo = new THREE.BufferGeometry();
 spiralGeo.setAttribute('position', new THREE.BufferAttribute(spiralPos, 3));
 spiralGeo.setAttribute('aCone', new THREE.BufferAttribute(spiralPos, 3));
+spiralGeo.setAttribute('aScatter', new THREE.BufferAttribute(spiralPos, 3));
 spiralGeo.setAttribute('aU', new THREE.BufferAttribute(sU, 1));
 spiralGeo.setAttribute('aSize', new THREE.BufferAttribute(sSize, 1));
 spiralGeo.setAttribute('aPhase', new THREE.BufferAttribute(sPhase, 1));
 spiralGeo.setAttribute('aTint', new THREE.BufferAttribute(sTint, 1));
 spiralGeo.setAttribute('aDim', new THREE.BufferAttribute(sDim, 1));
+spiralGeo.setAttribute('aRnd', new THREE.BufferAttribute(sRnd, 1));
 const spiralMat = makeMat(false);
 const spiralPoints = new THREE.Points(spiralGeo, spiralMat);
 spiralPoints.frustumCulled = false;
@@ -453,7 +527,7 @@ tree.add(rings);
 
 const sheen = new THREE.Mesh(
   new THREE.PlaneGeometry(70, 70),
-  new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.7 })
+  new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.42 })
 );
 sheen.rotation.x = -Math.PI / 2;
 sheen.position.y = 0.012;
@@ -484,7 +558,7 @@ for (let k = 0; k < (isMobile ? 16 : 26); k++) {
     transparent: true, depthWrite: false, opacity: 0.95
   }));
   sp.position.set(Math.cos(th) * r, H * u + Math.sin(th) * 0.05, Math.sin(th) * r);
-  const target = 0.15 + Math.random() * 0.1;
+  const target = 0.11 + Math.random() * 0.07;
   sp.scale.setScalar(0.001);
   sp.userData = { target, delay: 6.5 + Math.random() * 1.5, baseY: sp.position.y, phase: Math.random() * 6.28 };
   balls.push(sp);
@@ -527,50 +601,71 @@ const sky = new THREE.Points(skyGeo, new THREE.PointsMaterial({
 }));
 scene.add(sky);
 
-/* ---------------- 极光背景 ---------------- */
+/* ---------------- 极光背景（往下压，包住树的上半部） ---------------- */
 const aurora = document.getElementById('aurora');
 const actx = aurora.getContext('2d');
 const auroraReflect = document.getElementById('auroraReflect');
 const rctx = auroraReflect.getContext('2d');
 
 function sizeAurora() {
-  aurora.width = Math.floor(innerWidth * 0.55);
-  aurora.height = Math.floor(innerHeight * 0.55);
+  aurora.width = Math.floor(innerWidth * 0.5);
+  aurora.height = Math.floor(innerHeight * 0.72);
   auroraReflect.width = Math.floor(innerWidth * 0.5);
   auroraReflect.height = Math.floor(innerHeight * 0.2);
 }
 sizeAurora();
 
-const BANDS = [
-  { y: 0.06, amp: 0.05, freq: 1.1, speed: 0.16, h: 0.20, top: 'rgba(70,235,175,0.55)', mid: 'rgba(60,200,210,0.22)', bot: 'rgba(40,120,190,0)' },
-  { y: 0.02, amp: 0.035, freq: 0.8, speed: 0.10, h: 0.18, top: 'rgba(150,95,255,0.45)', mid: 'rgba(110,110,255,0.16)', bot: 'rgba(60,90,200,0)' },
-  { y: 0.11, amp: 0.045, freq: 1.5, speed: 0.22, h: 0.16, top: 'rgba(46,220,190,0.32)', mid: 'rgba(40,170,220,0.12)', bot: 'rgba(30,100,190,0)' },
-  { y: 0.01, amp: 0.03, freq: 0.6, speed: 0.08, h: 0.22, top: 'rgba(210,110,255,0.30)', mid: 'rgba(120,90,220,0.12)', bot: 'rgba(60,70,180,0)' }
+/* 坐标按屏幕比例：y=0 顶部，y=1 底部。树约占 14%~79%，上半部 14%~46% */
+const RIBBONS = [
+  { x0: 0.00, x1: 1.00, y: 0.045, amp: 0.030, freq: 0.90, speed: 0.10, slope: 0.030, width: 0.150, alpha: 0.46, color: '78,242,186' },
+  { x0: 0.00, x1: 0.72, y: 0.150, amp: 0.034, freq: 0.72, speed: 0.13, slope: -0.080, width: 0.100, alpha: 0.40, color: '70,230,206' },
+  { x0: 0.34, x1: 1.00, y: 0.190, amp: 0.030, freq: 0.64, speed: 0.09, slope: 0.085, width: 0.090, alpha: 0.36, color: '180,116,255' },
+  { x0: 0.10, x1: 0.90, y: 0.100, amp: 0.020, freq: 1.30, speed: 0.18, slope: 0.000, width: 0.055, alpha: 0.30, color: '205,238,255' }
 ];
+
+function ribbonPath(b, t, grow) {
+  const w = aurora.width, h = aurora.height;
+  const steps = 44;
+  const top = [], bot = [];
+  for (let i = 0; i <= steps; i++) {
+    const k = i / steps;
+    const xn = b.x0 + (b.x1 - b.x0) * k;
+    const env = Math.pow(Math.sin(Math.PI * k), 0.55);
+    const base = (b.y + (xn - 0.5) * b.slope * 2
+                  + Math.sin(xn * Math.PI * b.freq + t * b.speed) * b.amp
+                  + Math.sin(xn * Math.PI * 3.1 * b.freq + t * b.speed * 1.7 + 1.3) * b.amp * 0.42) * h;
+    const half = b.width * h * 0.5 * env * grow;
+    top.push([xn * w, base - half]);
+    bot.push([xn * w, base + half]);
+  }
+  actx.beginPath();
+  actx.moveTo(top[0][0], top[0][1]);
+  for (let i = 1; i < top.length; i++) actx.lineTo(top[i][0], top[i][1]);
+  for (let i = bot.length - 1; i >= 0; i--) actx.lineTo(bot[i][0], bot[i][1]);
+  actx.closePath();
+}
 
 function drawAurora(t) {
   const w = aurora.width, h = aurora.height;
   actx.clearRect(0, 0, w, h);
   actx.globalCompositeOperation = 'lighter';
-  for (const b of BANDS) {
-    const top = [];
-    const steps = 26;
-    for (let i = 0; i <= steps; i++) {
-      const x = (i / steps) * w;
-      const n = Math.sin((i / steps) * Math.PI * 2 * b.freq + t * b.speed) * 0.6
-              + Math.sin((i / steps) * Math.PI * 4.2 * b.freq + t * b.speed * 1.7 + 1.7) * 0.4;
-      top.push([x, (b.y + n * b.amp) * h]);
-    }
-    actx.beginPath();
-    actx.moveTo(top[0][0], top[0][1]);
-    for (let i = 1; i < top.length; i++) actx.lineTo(top[i][0], top[i][1]);
-    for (let i = top.length - 1; i >= 0; i--) actx.lineTo(top[i][0], top[i][1] + b.h * h);
-    actx.closePath();
-    const g = actx.createLinearGradient(0, (b.y - b.amp) * h, 0, (b.y + b.h) * h);
-    g.addColorStop(0, b.top);
-    g.addColorStop(0.45, b.mid);
-    g.addColorStop(1, b.bot);
-    actx.fillStyle = g;
+
+  // 环境辉光：把上半树的空气点亮
+  const rad = actx.createRadialGradient(w * 0.5, h * 0.26, 0, w * 0.5, h * 0.26, Math.max(w, h) * 0.66);
+  rad.addColorStop(0, 'rgba(40,158,176,0.16)');
+  rad.addColorStop(0.45, 'rgba(30,96,172,0.08)');
+  rad.addColorStop(1, 'rgba(16,48,120,0)');
+  actx.fillStyle = rad;
+  actx.fillRect(0, 0, w, h);
+
+  for (const b of RIBBONS) {
+    // 外晕
+    ribbonPath(b, t, 2.2);
+    actx.fillStyle = 'rgba(' + b.color + ',' + (b.alpha * 0.34).toFixed(3) + ')';
+    actx.fill();
+    // 主体
+    ribbonPath(b, t, 1.0);
+    actx.fillStyle = 'rgba(' + b.color + ',' + b.alpha.toFixed(3) + ')';
     actx.fill();
   }
 }
@@ -578,23 +673,22 @@ function drawAurora(t) {
 /* ---------------- 左侧代码文字 ---------------- */
 const CODE_LINES = [
   '// pure code, no images',
-  'const tree = new Tree({ turns: 7 });',
-  'for (let u = 0; u <= 1; u += 1 / 6200) {',
-  '  const r = R * Math.pow(1 - u, 0.92);',
+  'const tree = new Tree({ turns: 9, rings: 32 });',
+  'for (let u = 0; u <= 1; u += 1 / 9600) {',
+  '  const r = R * Math.pow(1 - u, 1.02);',
   '  const a = u * TURNS * Math.PI * 2;',
   '  tree.add(cos(a) * r, H * u, sin(a) * r);',
   '}',
   '',
-  'function aurora(t) {',
-  '  return sin(t * 0.16 + x * 1.1) * 0.05;',
-  '}',
+  'hand.on("open",  () => cloud.explode());',
+  'hand.on("fist",  () => cloud.reform());',
+  'hand.on("pinch", () => star.ignite());',
   '',
-  'star.ignite({ x: 0, y: H, z: 0 });',
   'greet.show("Merry Christmas");'
 ];
 document.getElementById('code').textContent = CODE_LINES.join('\n');
 
-/* ---------------- 动画 ---------------- */
+/* ---------------- 相机与交互 ---------------- */
 function distZ() {
   const vFov = (camera.fov * Math.PI) / 180;
   const zForWidth = (R * 1.22) / (Math.tan(vFov / 2) * camera.aspect);
@@ -610,6 +704,7 @@ const T0 = performance.now();
 
 let rotY = 0;
 let zoomTarget = 0;
+let zoomPulse = 0;
 let dragging = false;
 let lastX = 0;
 
@@ -631,11 +726,171 @@ const hint = document.getElementById('hint');
 let greetShown = false;
 let hintShown = false;
 
+/* ---------------- 手势控制 ---------------- */
+const camBtn = document.getElementById('camBtn');
+const camStatus = document.getElementById('camStatus');
+const camWrap = document.getElementById('camWrap');
+const camVideo = document.getElementById('camVideo');
+
+let handLandmarker = null;
+let handStream = null;
+let gestureOn = false;
+let lastVideoTime = -1;
+let gName = 'none', gStable = 'none', gStableCount = 0;
+let scatter = 0, scatterTarget = 0;
+let manualBurst = 0;
+let pinchLatch = false;
+let tOffset = 0;
+
+function setStatus(txt) { camStatus.textContent = txt; }
+
+function jumpIntro() {
+  const raw = (performance.now() - T0) / 1000 + tOffset;
+  if (raw < 9.2) tOffset += (9.2 - raw);
+}
+
+function applyGesture(name) {
+  if (name === 'open') {
+    jumpIntro();
+    scatterTarget = 1;
+    setStatus('张开手掌 · 星云散开');
+  } else if (name === 'fist') {
+    jumpIntro();
+    scatterTarget = 0;
+    setStatus('握拳 · 重新聚成树');
+  } else if (name === 'pinch') {
+    if (!pinchLatch) {
+      pinchLatch = true;
+      jumpIntro();
+      zoomPulse = 1;
+      manualBurst = 1.15;
+    }
+    setStatus('捏合 · 点亮树顶星');
+  }
+  if (name !== 'pinch') pinchLatch = false;
+}
+
+function classify(lm) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z || 0) - (b.z || 0));
+  const palm = Math.max(1e-4, d(lm[0], lm[9]));
+  const tips = [8, 12, 16, 20];
+  let sum = 0;
+  for (const i of tips) sum += d(lm[i], lm[0]) / palm;
+  const openRatio = sum / tips.length;
+  const pinchD = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) / palm;
+
+  if (pinchD < 0.55 && openRatio > 1.5) return 'pinch';
+  if (openRatio > 2.05) return 'open';
+  if (openRatio < 1.62) return 'fist';
+  return 'none';
+}
+
+function pollHand(nowMs) {
+  if (!handLandmarker || camVideo.readyState < 2) return;
+  if (camVideo.currentTime === lastVideoTime) return;
+  lastVideoTime = camVideo.currentTime;
+  let res;
+  try { res = handLandmarker.detectForVideo(camVideo, nowMs); } catch (err) { return; }
+  const lm = res && res.landmarks && res.landmarks[0];
+  if (!lm) {
+    gName = 'none'; gStable = 'none'; gStableCount = 0;
+    setStatus('把手放进画面里');
+    return;
+  }
+  gName = classify(lm);
+  if (gName === gStable) {
+    gStableCount++;
+  } else {
+    gStable = gName;
+    gStableCount = 1;
+  }
+  if (gStableCount >= 2 && gName !== 'none') applyGesture(gName);
+}
+
+async function createLandmarker(vision, delegate) {
+  const fileset = await vision.FilesetResolver.forVisionTasks(
+    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+  );
+  return vision.HandLandmarker.createFromOptions(fileset, {
+    baseOptions: {
+      modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+      delegate
+    },
+    runningMode: 'VIDEO',
+    numHands: 1,
+    minHandDetectionConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+    minHandPresenceConfidence: 0.5
+  });
+}
+
+async function startGestures() {
+  camBtn.disabled = true;
+  camBtn.textContent = '正在开启…';
+  camStatus.classList.add('on');
+  setStatus('请求摄像头权限…');
+  try {
+    handStream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' }, audio: false
+    });
+    camVideo.srcObject = handStream;
+    await camVideo.play().catch(() => {});
+    camWrap.classList.add('on');
+
+    setStatus('加载手势模型…');
+    const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
+    try {
+      handLandmarker = await createLandmarker(vision, 'GPU');
+    } catch (err) {
+      handLandmarker = await createLandmarker(vision, 'CPU');
+    }
+    gestureOn = true;
+    camBtn.classList.add('on');
+    camBtn.disabled = false;
+    camBtn.textContent = '关闭手势控制';
+    setStatus('张开手掌 · 握拳 · 捏合');
+    jumpIntro();
+  } catch (err) {
+    console.warn(err);
+    camBtn.disabled = false;
+    camBtn.textContent = '开启手势控制';
+    setStatus(err && err.name === 'NotAllowedError' ? '摄像头未授权，可用鼠标操作' : '手势开启失败，可用鼠标操作');
+    setTimeout(() => camStatus.classList.remove('on'), 4200);
+    stopGestures(true);
+  }
+}
+
+function stopGestures(keepStatus) {
+  gestureOn = false;
+  scatterTarget = 0;
+  if (handLandmarker) { try { handLandmarker.close(); } catch (e) {} handLandmarker = null; }
+  if (handStream) { handStream.getTracks().forEach(tr => tr.stop()); handStream = null; }
+  camVideo.srcObject = null;
+  camWrap.classList.remove('on');
+  camBtn.classList.remove('on');
+  camBtn.disabled = false;
+  camBtn.textContent = '开启手势控制';
+  if (!keepStatus) setStatus('');
+  if (!keepStatus) camStatus.classList.remove('on');
+  lastVideoTime = -1;
+}
+
+camBtn.addEventListener('click', () => {
+  if (gestureOn || handStream) {
+    stopGestures(false);
+  } else {
+    startGestures();
+  }
+});
+
+/* ---------------- 动画 ---------------- */
 function animate() {
   requestAnimationFrame(animate);
   const now = performance.now();
-  const t = isNaN(freezeT) ? (now - T0) / 1000 : freezeT;
+  const t = isNaN(freezeT) ? (now - T0) / 1000 + tOffset : freezeT;
   const dt = Math.min(clock.getDelta(), 0.05);
+
+  scatter += (scatterTarget - scatter) * Math.min(1, dt * 4.2);
 
   const spiralP = easeInOut(clamp01((t - 0.75) / 2.75));
   const treeP = easeInOut(clamp01((t - 3.35) / 2.15));
@@ -646,6 +901,7 @@ function animate() {
     m.uniforms.uProgress.value = treeP;
     m.uniforms.uMix.value = 1;
     m.uniforms.uFade.value = 1;
+    m.uniforms.uScatter.value = scatter;
   });
   spiralMat.uniforms.uTime.value = t;
   spiralMat.uniforms.uProgress.value = spiralP;
@@ -664,31 +920,28 @@ function animate() {
   flare.position.copy(star.position);
 
   star.visible = t > 0.6;
-  flare.visible = t > 6.0;
+  flare.visible = t > 6.0 || manualBurst > 0.05;
 
-  let scale = 1.7 + Math.sin(t * 2.4) * 0.1;
-  let starOpacity = 0.95;
-  if (t > 6.15) {
-    const k = t - 6.15;
-    const burst = Math.exp(-k * 1.5);
-    scale += 1.5 * burst;
-    starOpacity = Math.min(1, 0.95 + burst);
-    flare.material.opacity = 0.85 * burst;
-    flare.scale.setScalar(2.6 + 2.4 * (1 - burst));
-  } else {
-    flare.material.opacity = 0;
-  }
+  const autoBurst = t > 6.15 ? Math.exp(-(t - 6.15) * 1.5) : 0;
+  manualBurst *= 0.972;
+  const burst = Math.min(2.2, autoBurst + manualBurst);
+
+  let scale = 1.7 + Math.sin(t * 2.4) * 0.1 + 1.5 * burst;
+  let starOpacity = Math.min(1, 0.95 + burst);
   star.scale.setScalar(scale);
   star.material.opacity = starOpacity;
+  flare.material.opacity = 0.85 * Math.min(1, burst);
+  flare.scale.setScalar(2.6 + 2.4 * (1 - Math.min(1, burst)));
 
   tree.rotation.y = rotY + t * 0.055;
   rings.rotation.y = t * 0.05;
-  rings.material.opacity = 0.42 + Math.sin(t * 0.9) * 0.08;
+  rings.material.opacity = (0.42 + Math.sin(t * 0.9) * 0.08) * (1 - scatter * 0.9);
+  sheen.material.opacity = 0.42 * (1 - scatter * 0.85);
 
   for (const b of balls) {
     const k = clamp01((t - b.userData.delay) / 0.9);
     const s = k > 0 ? easeOutBack(k) * b.userData.target : 0.001;
-    b.scale.setScalar(Math.max(0.001, s));
+    b.scale.setScalar(Math.max(0.001, s * (1 - scatter * 0.8)));
     b.position.y = b.userData.baseY + Math.sin(t * 1.3 + b.userData.phase) * 0.05;
   }
 
@@ -704,26 +957,37 @@ function animate() {
   }
   snowGeo.attributes.position.needsUpdate = true;
 
-  camera.position.z += ((distZ() - zoomTarget) - camera.position.z) * 0.06;
+  const asp = innerWidth / innerHeight;
+  if (Math.abs(camera.aspect - asp) > 0.001) {
+    camera.aspect = asp;
+    camera.updateProjectionMatrix();
+  }
+
+  zoomPulse *= 0.972;
+  const zoomOut = zoomPulse > 0.01 ? 5.2 * zoomPulse : 0;
+  camera.position.z += ((distZ() - zoomTarget - zoomOut) - camera.position.z) * 0.06;
   camera.position.x = Math.sin(t * 0.13) * 0.6;
   camera.position.y = 6.2 + Math.sin(t * 0.31) * 0.1;
-  camera.lookAt(0, 5.7, 0);
+  camera.lookAt(0, 5.7 + zoomPulse * 1.6, 0);
 
   if (!greetShown && t > 6.7) {
     greet.style.opacity = '1';
     greet.style.transform = 'translateY(0)';
     greetShown = true;
   }
-  if (!hintShown && t > 8.5) {
+  if (!hintShown && t > 8.5 && !gestureOn) {
     hint.style.opacity = '1';
     hintShown = true;
     setTimeout(() => { hint.style.opacity = '0'; }, 6000);
   }
 
+  if (gestureOn) pollHand(now);
+
   drawAurora(t);
   rctx.clearRect(0, 0, auroraReflect.width, auroraReflect.height);
   rctx.globalAlpha = 0.9;
-  rctx.drawImage(aurora, 0, 0, auroraReflect.width, auroraReflect.height);
+  rctx.drawImage(aurora, 0, aurora.height * 0.06, aurora.width, aurora.height * 0.42,
+                 0, 0, auroraReflect.width, auroraReflect.height);
   composer.render();
 }
 animate();
